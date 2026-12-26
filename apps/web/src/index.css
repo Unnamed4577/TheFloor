@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+  }
+
+  body {
+    background:
+      radial-gradient(circle at 18% 12%, rgba(14, 165, 233, 0.14), transparent 40%),
+      radial-gradient(circle at 82% 16%, rgba(168, 85, 247, 0.13), transparent 42%),
+      radial-gradient(circle at 50% 95%, rgba(16, 185, 129, 0.08), transparent 40%),
+      #07090f;
+    background-attachment: fixed;
+  }
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}
+
+.floor-glass {
+  background: rgba(15, 23, 42, 0.68);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.floor-card {
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+@keyframes pulse-border {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 24px 4px rgba(56, 189, 248, 0.35);
+  }
+}
+
+.active-turn-glow {
+  animation: pulse-border 1.6s ease-in-out infinite;
+}
