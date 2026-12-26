@@ -750,9 +750,24 @@ export class RoomManager {
       }
       duel.lastTickMs = now;
 
-      // Clear expired PASS cooldown and push full state so image reappears immediately
+      // Clear expired PASS cooldown and advance to the next image (keeping the same player's turn)
       if (prevPassActive && !nowPassActive) {
         duel.passUntilMs = null;
+        if (duel.leftTimeMs <= 0) {
+          this.finishRound(room, "right", "opponent_timeout");
+          continue;
+        }
+        if (duel.rightTimeMs <= 0) {
+          this.finishRound(room, "left", "opponent_timeout");
+          continue;
+        }
+        const nextIndex = duel.currentQuestionIndex + 1;
+        if (nextIndex >= duel.questionOrder.length) {
+          const winnerTeam: TeamId = duel.leftTimeMs >= duel.rightTimeMs ? "left" : "right";
+          this.finishRound(room, winnerTeam, "images_exhausted");
+          continue;
+        }
+        duel.currentQuestionIndex = nextIndex;
         this.broadcastState(room);
         continue;
       }
