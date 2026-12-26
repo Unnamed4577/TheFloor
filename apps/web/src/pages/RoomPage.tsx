@@ -194,7 +194,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
               Выбрать
             </button>
           )}
-          {isAdmin && m.userId !== you.userId && (
+          {isAdmin && (
             <div className="flex items-center gap-0.5">
               <select
                 value={m.seat}
@@ -206,27 +206,31 @@ export function RoomPage({ roomId }: { roomId: string }) {
                   })
                 }
                 className="bg-slate-900 border border-slate-700 rounded-md px-1 py-0.5 text-[11px] text-slate-300 cursor-pointer"
-                title="Переместить"
+                title="Переместить / назначить ведущего"
               >
                 <option value="spectator">Зритель</option>
                 <option value="left">Ком. A</option>
                 <option value="right">Ком. B</option>
                 <option value="host">Ведущий</option>
               </select>
-              <button
-                onClick={() => sendWS({ type: "admin_kick", targetUserId: m.userId })}
-                className="p-1 rounded hover:bg-amber-500/20 text-slate-400 hover:text-amber-300 cursor-pointer"
-                title="Удалить из комнаты"
-              >
-                <UserMinus className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={() => sendWS({ type: "admin_ban", targetUserId: m.userId })}
-                className="p-1 rounded hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 cursor-pointer"
-                title="Забанить"
-              >
-                <Ban className="w-3.5 h-3.5" />
-              </button>
+              {m.userId !== you.userId && (
+                <>
+                  <button
+                    onClick={() => sendWS({ type: "admin_kick", targetUserId: m.userId })}
+                    className="p-1 rounded hover:bg-amber-500/20 text-slate-400 hover:text-amber-300 cursor-pointer"
+                    title="Удалить из комнаты"
+                  >
+                    <UserMinus className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => sendWS({ type: "admin_ban", targetUserId: m.userId })}
+                    className="p-1 rounded hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 cursor-pointer"
+                    title="Забанить"
+                  >
+                    <Ban className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -258,20 +262,68 @@ export function RoomPage({ roomId }: { roomId: string }) {
           </div>
         </div>
 
-        {/* Spectators bar */}
-        <div className="hidden md:flex items-center gap-2 bg-slate-900/70 border border-slate-800 rounded-xl px-3 py-1.5 max-w-md overflow-x-auto">
-          <Eye className="w-4 h-4 text-slate-400 shrink-0" />
-          <span className="text-xs text-slate-400 shrink-0">Зрители ({spectators.length}):</span>
+        {/* Clickable Spectators bar: any player or host can click to become a spectator */}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            if (you.seat !== "spectator") {
+              sendWS({ type: "switch_seat", seat: "spectator" });
+            }
+          }}
+          onKeyDown={(e) => {
+            if ((e.key === "Enter" || e.key === " ") && you.seat !== "spectator") {
+              e.preventDefault();
+              sendWS({ type: "switch_seat", seat: "spectator" });
+            }
+          }}
+          title={
+            you.seat === "spectator"
+              ? "Вы в списке зрителей"
+              : "Нажмите, чтобы перейти в зрители"
+          }
+          className={`flex items-center gap-2 border rounded-xl px-3 py-1.5 max-w-xl overflow-x-auto transition ${
+            you.seat === "spectator"
+              ? "bg-slate-900/90 border-cyan-500/40 cursor-default"
+              : "bg-slate-900/70 border-slate-800 hover:border-cyan-400/60 hover:bg-slate-800/80 cursor-pointer"
+          }`}
+        >
+          <Eye className="w-4 h-4 text-cyan-400 shrink-0" />
+          <span className="text-xs font-semibold text-slate-300 shrink-0">
+            Зрители ({spectators.length})
+          </span>
           {spectators.length === 0 ? (
-            <span className="text-xs text-slate-600">—</span>
+            <span className="text-xs text-slate-500 shrink-0">
+              {you.seat !== "spectator" ? "— нажмите, чтобы войти" : "—"}
+            </span>
           ) : (
             spectators.map((m) => (
               <div
                 key={m.userId}
+                onClick={(e) => e.stopPropagation()}
                 className="flex items-center gap-1.5 bg-slate-950 rounded-full pl-0.5 pr-2 py-0.5 text-xs shrink-0"
               >
                 <Avatar name={m.name} src={m.avatarUrl} size="sm" />
                 <span className="text-slate-200">{m.name}</span>
+                {isAdmin && (
+                  <select
+                    value={m.seat}
+                    onChange={(e) =>
+                      sendWS({
+                        type: "admin_move_player",
+                        targetUserId: m.userId,
+                        seat: e.target.value as RoomMemberDTO["seat"],
+                      })
+                    }
+                    className="bg-slate-900 border border-slate-700 rounded px-1 py-0 text-[10px] text-slate-300 cursor-pointer"
+                    title="Переместить / назначить ведущего"
+                  >
+                    <option value="spectator">Зр.</option>
+                    <option value="left">A</option>
+                    <option value="right">B</option>
+                    <option value="host">Вед.</option>
+                  </select>
+                )}
                 {isAdmin && m.userId !== you.userId && (
                   <button
                     onClick={() => sendWS({ type: "admin_kick", targetUserId: m.userId })}
@@ -285,15 +337,6 @@ export function RoomPage({ roomId }: { roomId: string }) {
             ))
           )}
         </div>
-
-        {!isHost && you.seat !== "spectator" && (
-          <button
-            onClick={() => sendWS({ type: "switch_seat", seat: "spectator" })}
-            className="text-xs px-3 py-1.5 rounded-lg border border-slate-700 hover:border-slate-500 text-slate-300 cursor-pointer shrink-0"
-          >
-            В зрители
-          </button>
-        )}
       </header>
 
       {/* Main Game Area: Left Team | Center Arena | Right Team */}
@@ -323,7 +366,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
             </div>
           </div>
 
-          {!isHost && you.seat !== "left" && (
+          {you.seat !== "left" && (
             <button
               onClick={() => sendWS({ type: "switch_seat", seat: "left" })}
               className="w-full py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs font-bold transition cursor-pointer"
@@ -696,7 +739,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
             </div>
           </div>
 
-          {!isHost && you.seat !== "right" && (
+          {you.seat !== "right" && (
             <button
               onClick={() => sendWS({ type: "switch_seat", seat: "right" })}
               className="w-full py-2 rounded-xl bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/30 text-violet-300 text-xs font-bold transition cursor-pointer"
@@ -718,8 +761,8 @@ export function RoomPage({ roomId }: { roomId: string }) {
       {/* BOTTOM HOST PANEL */}
       <footer className="border-t border-slate-800/90 bg-slate-950/90 backdrop-blur-md px-4 py-3">
         <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-4">
-          {/* Host Identity */}
-          <div className="flex items-center gap-3">
+          {/* Host Identity & Admin Host Reassign */}
+          <div className="flex flex-wrap items-center gap-3">
             <Crown className="w-5 h-5 text-amber-400 shrink-0" />
             {hostMember ? (
               <div className="flex items-center gap-2">
@@ -730,7 +773,29 @@ export function RoomPage({ roomId }: { roomId: string }) {
                 </div>
               </div>
             ) : (
-              <div className="text-sm text-slate-400">Ведущий не в комнате</div>
+              <div className="text-sm text-slate-400">Ведущий не назначен</div>
+            )}
+
+            {isAdmin && (
+              <select
+                value={hostMember?.userId ?? ""}
+                onChange={(e) => {
+                  const targetId = e.target.value;
+                  if (!targetId) return;
+                  sendWS({ type: "admin_move_player", targetUserId: targetId, seat: "host" });
+                }}
+                className="bg-slate-900 border border-amber-500/40 rounded-xl px-2.5 py-1.5 text-xs text-amber-200 cursor-pointer focus:outline-none focus:border-amber-400"
+                title="Назначить или сменить ведущего"
+              >
+                <option value="" disabled>
+                  Сменить ведущего...
+                </option>
+                {room.members.map((m) => (
+                  <option key={m.userId} value={m.userId}>
+                    {m.name} {m.seat === "host" ? "(сейчас ведущий)" : ""}
+                  </option>
+                ))}
+              </select>
             )}
           </div>
 

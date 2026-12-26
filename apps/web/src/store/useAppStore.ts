@@ -45,21 +45,26 @@ interface AppStore {
 }
 
 let activeSocket: WebSocket | null = null;
+let activeRoomId: string | null = null;
 let pingTimer: ReturnType<typeof setInterval> | null = null;
 
-function clearSocket() {
+function clearSocket(sendLeave = false) {
   if (pingTimer) {
     clearInterval(pingTimer);
     pingTimer = null;
   }
   if (activeSocket) {
     try {
+      if (sendLeave && activeSocket.readyState === WebSocket.OPEN) {
+        activeSocket.send(JSON.stringify({ type: "leave_room" }));
+      }
       activeSocket.close(1000, "Leaving room");
     } catch {
       // ignore
     }
     activeSocket = null;
   }
+  activeRoomId = null;
 }
 
 export const useAppStore = create<AppStore>((set, get) => ({
@@ -102,12 +107,22 @@ export const useAppStore = create<AppStore>((set, get) => ({
     set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 
   connectRoom: (roomId) => {
-    clearSocket();
+    // Reuse socket if already connecting/open to the exact same room (prevents React StrictMode double-mount WS aborts)
+    if (
+      activeSocket &&
+      activeRoomId === roomId &&
+      (activeSocket.readyState === WebSocket.CONNECTING || activeSocket.readyState === WebSocket.OPEN)
+    ) {
+      return;
+    }
+
+    clearSocket(false);
     set({ roomState: null, you: null, wsConnected: false, kickedReason: null });
 
     const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
     const ws = new WebSocket(`${proto}//${window.location.host}/ws?roomId=${encodeURIComponent(roomId)}`);
     activeSocket = ws;
+    activeRoomId = roomId;
 
     ws.onopen = () => {
       if (activeSocket !== ws) return;
@@ -190,7 +205,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   },
 
   disconnectRoom: () => {
-    clearSocket();
+    clearSocket(true);
     themeImageCache.clearAll();
     set({ roomState: null, you: null, wsConnected: false, kickedReason: null });
   },

@@ -105,20 +105,15 @@ export class RoomManager {
   listRooms(): RoomListItemDTO[] {
     const out: RoomListItemDTO[] = [];
     for (const room of this.rooms.values()) {
-      let hasHost = false;
-      for (const m of room.members.values()) {
-        if (m.seat === "host" && m.connected) {
-          hasHost = true;
-          break;
-        }
-      }
+      const connectedMembers = Array.from(room.members.values()).filter((m) => m.connected);
+      const hasHost = connectedMembers.some((m) => m.seat === "host");
       out.push({
         id: room.id,
         name: room.name,
         hasPassword: room.passwordHash !== null,
         packName: room.pack.name,
         phase: room.phase,
-        memberCount: room.members.size,
+        memberCount: connectedMembers.length,
         hasHost,
         createdAt: room.createdAt,
       });
@@ -130,11 +125,12 @@ export class RoomManager {
     const room = this.rooms.get(roomId);
     if (!room) return null;
     const base = this.listRooms().find((r) => r.id === roomId)!;
+    const connectedMembers = Array.from(room.members.values()).filter((m) => m.connected);
     return {
       ...base,
       themeCount: room.pack.themes.length,
       banned: room.bannedUserIds.has(userId) || room.bannedIpHashes.has(ipHash),
-      members: Array.from(room.members.values()).map((m) => ({
+      members: connectedMembers.map((m) => ({
         userId: m.userId,
         name: m.name,
         avatarUrl: m.avatarUrl,
@@ -338,6 +334,40 @@ export class RoomManager {
     this.broadcastState(room);
   }
 
+  private removeMemberFromRoom(room: Room, userId: string, closeSocket = false): void {
+    const member = room.members.get(userId);
+    if (!member) return;
+    if (closeSocket && member.ws) {
+      try {
+        member.ws.close(1000, "Left room");
+      } catch {
+        // ignore
+      }
+    }
+    this.clearCandidateIfRemoved(room, userId);
+    const wasAdmin = member.isAdmin;
+    room.members.delete(userId);
+
+    // If no members remain, destroy the room and clean up temp disk images immediately
+    if (room.members.size === 0) {
+      this.rooms.delete(room.id);
+      deleteRoomDir(room.id);
+      return;
+    }
+
+    // Transfer admin to the first connected remaining member if admin left
+    if (wasAdmin) {
+      const nextAdmin =
+        Array.from(room.members.values()).find((m) => m.connected) ??
+        Array.from(room.members.values())[0];
+      if (nextAdmin) {
+        nextAdmin.isAdmin = true;
+      }
+    }
+
+    this.broadcastState(room);
+  }
+
   detachWS(ws: ServerWebSocket<WSClientData>): void {
     const { roomId, userId } = ws.data;
     const room = this.rooms.get(roomId);
@@ -348,6 +378,17 @@ export class RoomManager {
       member.connected = false;
       room.lastActivityAt = Date.now();
       this.broadcastState(room);
+
+      // Grace period for page reload (F5). If still disconnected after 10s, remove member.
+      // If the room becomes empty, it is deleted along with its temp image folder.
+      setTimeout(() => {
+        const curRoom = this.rooms.get(roomId);
+        if (!curRoom) return;
+        const curMember = curRoom.members.get(userId);
+        if (curMember && !curMember.connected) {
+          this.removeMemberFromRoom(curRoom, userId, false);
+        }
+      }, 10_000);
     }
   }
 
@@ -369,11 +410,12 @@ export class RoomManager {
     const isAdmin = member.isAdmin;
 
     switch (msg.type) {
+      case "leave_room": {
+        this.removeMemberFromRoom(room, userId, true);
+        return;
+      }
+
       case "switch_seat": {
-        if (member.seat === "host") {
-          this.sendError(ws, "Ведущий не может перейти в команду");
-          return;
-        }
         // Prevent switching during active duel if currently one of the dueling candidates
         if (
           room.duel &&

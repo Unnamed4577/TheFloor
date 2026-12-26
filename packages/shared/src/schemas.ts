@@ -58,6 +58,7 @@ export const proxyImageSchema = z.object({
 
 export const clientWSMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("ping"), t: z.number() }),
+  z.object({ type: z.literal("leave_room") }),
   z.object({ type: z.literal("switch_seat"), seat: z.enum(["spectator", "left", "right"]) }),
   z.object({ type: z.literal("admin_move_player"), targetUserId: z.string().min(1), seat: seatSchema }),
   z.object({ type: z.literal("admin_kick"), targetUserId: z.string().min(1) }),

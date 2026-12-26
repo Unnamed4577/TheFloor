@@ -14,6 +14,18 @@ export default defineConfig({
       "/ws": {
         target: "ws://localhost:3001",
         ws: true,
+        configure: (proxy) => {
+          proxy.on("error", (err) => {
+            const code = (err as NodeJS.ErrnoException).code;
+            if (code === "ECONNABORTED" || code === "ECONNRESET") return;
+          });
+          proxy.on("proxyReqWs", (_proxyReq, _req, socket) => {
+            socket.on("error", (err) => {
+              const code = (err as NodeJS.ErrnoException).code;
+              if (code === "ECONNABORTED" || code === "ECONNRESET") return;
+            });
+          });
+        },
       },
     },
   },
